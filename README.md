@@ -3,7 +3,6 @@ Connecting blankets & winter gear between donors, volunteers, and shelters — w
 
 ## Links
 * **Live App:** https://warmrelay.amplify.app
-* **Demo Video:** *(paste your YouTube Unlisted or Google Drive link here)*
 
 ## How It Works
 1. **Post (Red — Open):** A shelter posts an urgent need (or a donor offers items) with no login and receives a private **4-digit verification code**.
