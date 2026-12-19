@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WarmRelay</title>
+<style>
+:root{--night:#0b1a3d;--snow:#f3f8ff;--ink:#14264d;--ice:#b9dcff;--flame:#ffb347;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:linear-gradient(#0b1a3d,#27548c) fixed;color:var(--snow);font:17px/1.6 system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.4;background-image:radial-gradient(#fff 1.5px,transparent 2px),radial-gradient(#fff 1px,transparent 1.5px);background-size:130px 130px,70px 70px;animation:snow 24s linear infinite}
+@keyframes snow{to{background-position:0 910px,0 490px}}
+@media(prefers-reduced-motion:reduce){body::before{animation:none}html{scroll-behavior:auto}}
+section{position:relative;max-width:640px;margin:0 auto;padding:32px 16px}
+h1{font:700 clamp(2.6rem,11vw,4.4rem)/1.05 Georgia,serif;margin:0}
+h2{font-family:Georgia,serif}
+.hero{padding-top:64px;text-align:center}
+.hero p{color:var(--ice);font-size:1.2rem}
+.scarf{height:14px;border-radius:9px;background:repeating-linear-gradient(90deg,var(--flame) 0 28px,#e8604c 28px 44px,var(--snow) 44px 52px)}
+.btn,button{display:inline-block;font:700 1rem system-ui,sans-serif;background:var(--flame);color:var(--ink);border:0;border-radius:99px;padding:12px 22px;margin:4px;cursor:pointer;text-decoration:none}
+li{margin-bottom:8px}
+.stat{font:700 3rem Georgia,serif;color:var(--flame)}
+input,select{width:100%;font:inherit;padding:12px;margin:4px 0;border-radius:12px;border:1px solid var(--ice);background:var(--snow);color:var(--ink)}
+article{background:var(--snow);color:var(--ink);border-top:8px solid var(--flame);border-radius:20px;padding:16px;margin:14px 0}
+article.urgent{border-color:#e8604c}
+article.CLAIMED{border-color:#4d8fe0}
+article.DELIVERED{border-color:#3a8f5c;opacity:.75}
+article p{margin:2px 0}
+article button,article .btn{background:#27548c;color:#fff}
+#msg{position:sticky;bottom:8px;background:var(--snow);color:var(--ink);border-radius:12px;padding:10px;font-weight:700}
+#msg:empty{display:none}
+</style>
+</head>
+<body>
+<section class="hero">
+<h1>WarmRelay</h1>
+<p>A shelter asks. A neighbour claims. Warmth arrives.</p>
+<p lang="hi">ठंड में कोई अकेला न रहे।</p>
+<a class="btn" href="#post">Post a need</a> <a class="btn" href="#pickups">Deliver warmth</a>
+</section>
+<section><div class="scarf"></div>
+<h2>How it works</h2>
+<ol><li>A shelter posts a need, or anyone posts blankets they want to donate. Either way you get a secret code.</li>
+<li>One volunteer claims the pickup. If time runs out, it reopens.</li>
+<li>On arrival, the shelter shares the code to confirm delivery.</li></ol>
+<div><span class="stat" id="total">0</span> items delivered</div>
+</section>
+<section id="post"><h2>Post a need or donate</h2>
+<form id="add">
+<select name="kind" id="kind" aria-label="What would you like to do">
+<option value="NEED">I am a shelter and need items</option>
+<option value="OFFER">I want to donate items</option>
+</select>
+<input name="shelter" id="who" placeholder="Shelter name" required maxlength="80">
+<input name="area" placeholder="Area or locality" required maxlength="80">
+<input name="item" id="what" placeholder="What is needed, e.g. blankets" required maxlength="80">
+<input name="quantity" type="number" min="1" max="1000" placeholder="How many" required>
+<input name="hours" type="number" min="1" max="72" id="when" placeholder="Needed within how many hours" required>
+<button>Post</button>
+</form>
+<p id="code" role="status"></p>
+</section>
+<section id="pickups"><h2>Pickups</h2>
+<input id="me" placeholder="Your first name" maxlength="80">
+<select id="area" aria-label="Filter by area"><option value="">All areas</option></select>
+<div id="list">Loading…</div>
+<p id="msg" role="status"></p>
+</section>
+<script>
+const API = "https://jvlbahq6u2zqjkqvgwmiddxigq0ldphy.lambda-url.ap-south-1.on.aws/";
+const $ = id => document.getElementById(id);
+
+async function send(data) {
+  try {
+    const r = await fetch(API, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)});
+    const out = await r.json();
+    $("msg").textContent = r.ok ? "Saved." : out.error;
+    load();
+    return r.ok && out;
+  } catch {
+    $("msg").textContent = "Could not reach the server. Check your connection.";
+  }
+}
+
+function el(tag, text) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  return e;
+}
+
+function card(n) {
+  const left = Math.round((n.needed_by - Date.now() / 1000) / 60);
+  const time = left > 0 ? `⏳ ${Math.floor(left / 60)}h ${left % 60}m left` : "⚠️ Overdue";
+  const c = document.createElement("article");
+  c.className = n.status === "OPEN" && left < 180 ? "OPEN urgent" : n.status;
+  c.append(el("strong", `${n.kind === "OFFER" ? "🎁 Donation: " : ""}${n.quantity} ${n.item}`), el("p", `${n.shelter}, ${n.area}`),
+    el("p", n.status === "OPEN" ? (n.kind === "OFFER" ? time.replace("left", "to collect") : time) : `${n.status === "CLAIMED" ? "Claimed" : "Delivered"} by ${n.volunteer}`));
+  if (n.status === "DELIVERED") return c;
+  const b = el("button", n.status === "OPEN" ? "Claim pickup" : "Confirm delivery");
+  b.onclick = () => {
+    const volunteer = $("me").value.trim();
+    if (!volunteer) { $("msg").textContent = "Enter your first name first."; $("me").focus(); return; }
+    if (n.status === "OPEN") return send({action: "claim", id: n.id, volunteer});
+    const code = prompt("Enter the 4-digit code from the shelter");
+    if (code) send({action: "deliver", id: n.id, volunteer, code: code.trim()});
+  };
+  const share = el("a", "Share on WhatsApp");
+  share.className = "btn";
+  share.target = "_blank";
+  share.rel = "noopener";
+  share.href = "https://wa.me/?text=" + encodeURIComponent(`${n.shelter} (${n.area}) ${n.kind === "OFFER" ? "is donating" : "needs"} ${n.quantity} ${n.item}. ${location.href.split("#")[0]}#pickups`);
+  c.append(b, share);
+  return c;
+}
+
+async function load() {
+  try {
+    const r = await fetch(API);
+    if (!r.ok) throw new Error();
+    const all = await r.json();
+    $("total").textContent = all.filter(n => n.status === "DELIVERED").reduce((sum, n) => sum + n.quantity, 0);
+    const key = n => (n.area || "").trim().toLowerCase();
+    const areas = new Map(all.map(n => [key(n), n.area]));
+    const chosen = $("area").value;
+    $("area").replaceChildren(new Option("All areas", ""), ...[...areas].map(([k, v]) => new Option(v, k)));
+    $("area").value = areas.has(chosen) ? chosen : "";
+    const shown = all.filter(n => !$("area").value || key(n) === $("area").value)
+      .sort((a, b) => (a.status === "DELIVERED") - (b.status === "DELIVERED") || a.needed_by - b.needed_by);
+    $("list").replaceChildren(...shown.map(card));
+    if (!shown.length) $("list").textContent = "No needs yet. Post the first one.";
+  } catch { $("list").textContent = "Could not load. Check the Function URL and CORS settings."; }
+}
+
+$("add").onsubmit = async e => {
+  e.preventDefault();
+  const out = await send({action: "add", ...Object.fromEntries(new FormData(e.target))});
+  if (out) {
+    $("code").textContent = `Posted. Delivery code: ${out.code}. Keep it safe and give it to the volunteer only when the items are handed over.`;
+    e.target.reset();
+  }
+};
+$("kind").onchange = () => {
+  const gift = $("kind").value === "OFFER";
+  $("who").placeholder = gift ? "Your name" : "Shelter name";
+  $("what").placeholder = gift ? "What you can donate, e.g. blankets" : "What is needed, e.g. blankets";
+  $("when").placeholder = gift ? "Available for how many hours" : "Needed within how many hours";
+};
+$("area").onchange = load;
+load();
+setInterval(load, 15000);
+</script>
+</body>
+</html>
