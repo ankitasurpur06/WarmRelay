@@ -30,6 +30,6 @@ Anyone can choose **"I want to donate items"**. A volunteer claims the pickup an
 Prototype with no login. Anyone can post or claim. Use made-up data only.
 
 ## AI Tools Used & My Contributions
-* **Claude:** generated the first version of `index.html` and `lambda_function.py`.
+* **Claude:** assisted with drafting the first version of `index.html` and `lambda_function.py`.
 * **Gemini:** helped structure the demo video script, README, and intro/closing slides.
 * **My work:** set up and configured AWS (DynamoDB, Lambda, IAM, Function URL, Amplify), tested the full end-to-end flow and backend updates, verified edge cases (red → blue → code → green), and recorded the live demo video.
